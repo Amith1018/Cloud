@@ -104,7 +104,7 @@ def _notify_sensor_alert(sensor: Sensor, detail: str):
                 related_entity_id=sensor.id,
             )
         )
-        send_templated_email(
+        email_res = send_templated_email(
             recipient=user.email,
             template_name="sensor_alert",
             context={
@@ -114,8 +114,16 @@ def _notify_sensor_alert(sensor: Sensor, detail: str):
                 "status": sensor.status,
                 "detail": detail,
             },
-            lambda_category="event",
         )
+        # Update the just-added notification delivery status accurately
+        db.session.flush()
+        latest_notif = (
+            Notification.query.filter_by(user_id=user.id, related_entity_id=sensor.id)
+            .order_by(Notification.id.desc())
+            .first()
+        )
+        if latest_notif:
+            latest_notif.delivery_status = "sent" if email_res.get("delivered") else "failed"
 
 
 def process_sensor_event(payload: dict, auth_sensor_key: str, global_secret: str = None):

@@ -27,6 +27,8 @@ class Reservation(db.Model):
         index=True,
     )
     vehicle_number = db.Column(db.String(40), nullable=False)
+    aadhaar_encrypted = db.Column(db.Text, nullable=True)
+    aadhaar_masked = db.Column(db.String(20), nullable=True)
     start_time = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
     end_time = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
     duration_hours = db.Column(db.Numeric(6, 2), nullable=False)
@@ -69,7 +71,7 @@ class Reservation(db.Model):
         cascade="all, delete-orphan",
     )
 
-    def to_dict(self, include_history=False):
+    def to_dict(self, include_history=False, include_aadhaar=False):
         data = {
             "id": self.id,
             "reservation_code": self.reservation_code,
@@ -83,6 +85,7 @@ class Reservation(db.Model):
             "slot_code": self.slot.slot_code if self.slot else None,
             "floor_level": self.slot.floor_level if self.slot else None,
             "vehicle_number": self.vehicle_number,
+            "aadhaar_verified": bool(self.aadhaar_masked),
             "start_time": self.start_time.isoformat() if self.start_time else None,
             "end_time": self.end_time.isoformat() if self.end_time else None,
             "duration_hours": float(self.duration_hours),
@@ -100,6 +103,8 @@ class Reservation(db.Model):
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
+        if include_aadhaar:
+            data["aadhaar_masked"] = self.aadhaar_masked
         if include_history:
             data["history"] = [
                 h.to_dict()

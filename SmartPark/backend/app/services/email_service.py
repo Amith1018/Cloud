@@ -1,11 +1,8 @@
-import json
 import smtplib
 import socket
 import time
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-import boto3
-from botocore.exceptions import BotoCoreError, ClientError
 from flask import current_app
 
 
@@ -239,49 +236,15 @@ def _send_via_smtp(recipient: str, subject: str, html_body: str) -> tuple[bool, 
     return False, f"smtp_error:{last_err}"
 
 
-def _invoke_lambda(function_name: str, payload: dict) -> tuple[bool, str]:
-    region = current_app.config.get("AWS_REGION", "ap-southeast-1")
-    try:
-        client = boto3.client("lambda", region_name=region)
-        client.invoke(
-            FunctionName=function_name,
-            InvocationType="Event",
-            Payload=json.dumps(payload).encode("utf-8"),
-        )
-        return True, "lambda_dispatched"
-    except (BotoCoreError, ClientError, Exception) as exc:
-        current_app.logger.warning(
-            "Lambda invocation failed (%s): %s", function_name, type(exc).__name__
-        )
-        return False, f"lambda_error:{type(exc).__name__}"
-
-
 def send_templated_email(
     recipient: str,
     template_name: str,
     context: dict,
-    lambda_category: str = "email",
 ) -> dict:
     subject, html_body = render_email_template(template_name, context)
 
-    if current_app.config.get("USE_LAMBDA_NOTIFICATIONS", False):
-        fn_map = {
-            "otp": current_app.config.get("LAMBDA_OTP_FUNCTION", "smartpark-otp-notifier"),
-            "email": current_app.config.get("LAMBDA_EMAIL_FUNCTION", "smartpark-email-notifier"),
-            "event": current_app.config.get("LAMBDA_EVENT_FUNCTION", "smartpark-event-notifier"),
-        }
-        fn_name = fn_map.get(lambda_category, fn_map["email"])
-        dispatched, status = _invoke_lambda(
-            fn_name,
-            {
-                "recipient": recipient,
-                "subject": subject,
-                "html_body": html_body,
-                "template_name": template_name,
-            },
-        )
-        if dispatched:
-            return {"delivered": True, "status": status, "subject": subject}
+    if current_app.config.get("TESTING") and current_app.config.get("SMTP_SKIP_IN_TESTS", True):
+        return {"delivered": True, "status": "test_skipped", "subject": subject}
 
     delivered, status = _send_via_smtp(recipient, subject, html_body)
     return {"delivered": delivered, "status": status, "subject": subject}

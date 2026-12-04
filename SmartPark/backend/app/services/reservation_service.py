@@ -7,7 +7,13 @@ from app.models.parking_slot import ParkingSlot
 from app.models.reservation import Reservation, ReservationStatusHistory
 from app.models.notification import Notification
 from app.services.email_service import send_templated_email
-from app.utils.validators import parse_iso_utc, ensure_utc
+from app.utils.validators import (
+    parse_iso_utc,
+    ensure_utc,
+    validate_aadhaar_number,
+    mask_aadhaar_number,
+    encrypt_aadhaar_number,
+)
 from app.utils.audit import log_audit
 
 
@@ -49,6 +55,7 @@ def create_reservation(user, payload: dict):
 
     slot_id = payload.get("slot_id")
     vehicle_number = str(payload.get("vehicle_number", "")).strip().upper()
+    aadhaar_raw = payload.get("aadhaar_number")
     start_str = payload.get("start_time")
     duration_hours_raw = payload.get("duration_hours")
     notes = payload.get("notes")
@@ -56,9 +63,20 @@ def create_reservation(user, payload: dict):
     if not slot_id or not vehicle_number or not start_str or not duration_hours_raw:
         return (
             None,
-            "Missing required fields: slot_id, vehicle_number, start_time, duration_hours.",
+            "Missing required fields: slot_id, vehicle_number, aadhaar_number, start_time, duration_hours.",
             400,
         )
+
+    ok_aadhaar, aadhaar_err = validate_aadhaar_number(aadhaar_raw)
+    if not ok_aadhaar:
+        return None, aadhaar_err, 400
+    aadhaar_clean = str(aadhaar_raw).strip()
+    enc_secret = (
+        current_app.config.get("AADHAAR_ENCRYPTION_KEY")
+        or current_app.config.get("SECRET_KEY")
+    )
+    aadhaar_encrypted = encrypt_aadhaar_number(aadhaar_clean, enc_secret)
+    aadhaar_masked = mask_aadhaar_number(aadhaar_clean)
 
     try:
         duration_hours = Decimal(str(duration_hours_raw))
@@ -137,6 +155,8 @@ def create_reservation(user, payload: dict):
         parking_area_id=slot.parking_area_id,
         slot_id=slot.id,
         vehicle_number=vehicle_number,
+        aadhaar_encrypted=aadhaar_encrypted,
+        aadhaar_masked=aadhaar_masked,
         start_time=start_time,
         end_time=end_time,
         duration_hours=duration_hours,
@@ -162,18 +182,17 @@ def create_reservation(user, payload: dict):
             reason="Reservation created and confirmed by driver.",
         )
     )
-    db.session.add(
-        Notification(
-            user_id=user.id,
-            title=f"Reservation Confirmed: {reservation_code}",
-            message=f"Reserved slot {slot.slot_code} at {slot.parking_area.name}.",
-            category="reservation",
-            channel="both",
-            delivery_status="sent",
-            related_entity_type="reservation",
-            related_entity_id=reservation.id,
-        )
+    notif = Notification(
+        user_id=user.id,
+        title=f"Reservation Confirmed: {reservation_code}",
+        message=f"Reserved slot {slot.slot_code} at {slot.parking_area.name}.",
+        category="reservation",
+        channel="both",
+        delivery_status="pending",
+        related_entity_type="reservation",
+        related_entity_id=reservation.id,
     )
+    db.session.add(notif)
     log_audit(
         user,
         "CREATE_RESERVATION",
@@ -183,7 +202,7 @@ def create_reservation(user, payload: dict):
     )
     db.session.commit()
 
-    send_templated_email(
+    email_res = send_templated_email(
         recipient=user.email,
         template_name="reservation_confirmation",
         context={
@@ -196,8 +215,10 @@ def create_reservation(user, payload: dict):
             "estimated_amount": f"{reservation.estimated_amount:.2f}",
             "currency": reservation.currency,
         },
-        lambda_category="email",
     )
+    notif.delivery_status = "sent" if email_res.get("delivered") else "failed"
+    db.session.commit()
+    reservation._email_delivery = email_res
     return reservation, None, 201
 
 
@@ -224,18 +245,17 @@ def cancel_reservation(reservation: Reservation, actor, reason: str = None):
             reason=reservation.cancellation_reason,
         )
     )
-    db.session.add(
-        Notification(
-            user_id=reservation.user_id,
-            title=f"Reservation Cancelled: {reservation.reservation_code}",
-            message=f"Booking for slot {reservation.slot.slot_code} was cancelled.",
-            category="reservation",
-            channel="both",
-            delivery_status="sent",
-            related_entity_type="reservation",
-            related_entity_id=reservation.id,
-        )
+    notif = Notification(
+        user_id=reservation.user_id,
+        title=f"Reservation Cancelled: {reservation.reservation_code}",
+        message=f"Booking for slot {reservation.slot.slot_code} was cancelled.",
+        category="reservation",
+        channel="both",
+        delivery_status="pending",
+        related_entity_type="reservation",
+        related_entity_id=reservation.id,
     )
+    db.session.add(notif)
     log_audit(
         actor,
         "CANCEL_RESERVATION",
@@ -245,8 +265,9 @@ def cancel_reservation(reservation: Reservation, actor, reason: str = None):
     )
     db.session.commit()
 
+    email_res = {"delivered": False, "status": "skipped"}
     if reservation.user:
-        send_templated_email(
+        email_res = send_templated_email(
             recipient=reservation.user.email,
             template_name="reservation_cancellation",
             context={
@@ -256,6 +277,8 @@ def cancel_reservation(reservation: Reservation, actor, reason: str = None):
                 "slot_code": reservation.slot.slot_code if reservation.slot else "",
                 "reason": reservation.cancellation_reason,
             },
-            lambda_category="email",
         )
+    notif.delivery_status = "sent" if email_res.get("delivered") else "failed"
+    db.session.commit()
+    reservation._email_delivery = email_res
     return reservation, None, 200

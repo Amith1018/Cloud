@@ -14,7 +14,7 @@ from app.utils.responses import success_response, error_response
 
 def create_app(config_name=None):
     from app.config import ENV_PATH, build_database_uri
-    load_dotenv(ENV_PATH, override=True)
+    load_dotenv(ENV_PATH, override=False)
     env_name = config_name or os.getenv("FLASK_ENV", "development")
     cfg = config_map.get(env_name, config_map["development"])
 

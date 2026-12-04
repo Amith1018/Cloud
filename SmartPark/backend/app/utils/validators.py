@@ -1,8 +1,43 @@
+import base64
+import hashlib
 import re
 from datetime import datetime, timezone
+from cryptography.fernet import Fernet
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 PHONE_REGEX = re.compile(r"^[0-9+\-\s()]{7,20}$")
+AADHAAR_REGEX = re.compile(r"^\d{12}$")
+
+
+def validate_aadhaar_number(aadhaar: str):
+    if not aadhaar or not isinstance(aadhaar, str):
+        return False, "Aadhaar Number is required and must be exactly 12 digits."
+    cleaned = aadhaar.strip()
+    if not AADHAAR_REGEX.match(cleaned):
+        return False, "Aadhaar Number must contain exactly 12 digits (digits only)."
+    return True, None
+
+
+def mask_aadhaar_number(aadhaar: str) -> str:
+    cleaned = str(aadhaar or "").strip()
+    if len(cleaned) < 4:
+        return "XXXX-XXXX-XXXX"
+    return f"XXXX-XXXX-{cleaned[-4:]}"
+
+
+def _derive_fernet_key(secret: str) -> bytes:
+    raw = (secret or "smartpark-fallback-encryption-key").strip()
+    try:
+        Fernet(raw.encode("utf-8"))
+        return raw.encode("utf-8")
+    except Exception:
+        digest = hashlib.sha256(raw.encode("utf-8")).digest()
+        return base64.urlsafe_b64encode(digest)
+
+
+def encrypt_aadhaar_number(aadhaar: str, secret: str) -> str:
+    fernet = Fernet(_derive_fernet_key(secret))
+    return fernet.encrypt(str(aadhaar).strip().encode("utf-8")).decode("utf-8")
 
 
 def validate_email(email: str) -> bool:

@@ -34,14 +34,36 @@ def create_and_send_otp(user: User, email: str, purpose: str):
         elapsed = (now - ensure_utc(recent.last_sent_at)).total_seconds()
         if elapsed < cooldown:
             wait_sec = max(1, int(cooldown - elapsed))
-            return None, f"Please wait {wait_sec} seconds before requesting another OTP."
+            return None, f"Please wait {wait_sec} seconds before requesting another OTP.", 429
 
-    # Invalidate any older active OTPs for same email + purpose
+    raw_otp = generate_otp_code()
+    template_map = {
+        "registration": "registration_otp",
+        "password_reset": "password_reset",
+        "login_verification": "login_otp",
+    }
+    email_result = send_templated_email(
+        recipient=email.lower(),
+        template_name=template_map.get(purpose, "registration_otp"),
+        context={
+            "full_name": user.full_name if user else "SmartPark User",
+            "otp": raw_otp,
+            "expiry_minutes": expiry_minutes,
+        },
+    )
+    if not email_result.get("delivered"):
+        # Avoid creating or invalidating active OTP records when SMTP delivery fails
+        return (
+            None,
+            "Unable to deliver verification email via SMTP. Please try again shortly.",
+            502,
+        )
+
+    # Invalidate any older active OTPs only after the new email is delivered
     OTPVerification.query.filter_by(email=email.lower(), purpose=purpose, is_used=False).update(
         {"is_used": True}
     )
 
-    raw_otp = generate_otp_code()
     record = OTPVerification(
         user_id=user.id if user else None,
         email=email.lower(),
@@ -56,27 +78,12 @@ def create_and_send_otp(user: User, email: str, purpose: str):
     db.session.add(record)
     db.session.commit()
 
-    template_map = {
-        "registration": "registration_otp",
-        "password_reset": "password_reset",
-        "login_verification": "login_otp",
-    }
-    email_result = send_templated_email(
-        recipient=email.lower(),
-        template_name=template_map.get(purpose, "registration_otp"),
-        context={
-            "full_name": user.full_name if user else "SmartPark User",
-            "otp": raw_otp,
-            "expiry_minutes": expiry_minutes,
-        },
-        lambda_category="otp",
-    )
     return {
         "email_result": email_result,
         "expires_in_minutes": expiry_minutes,
         # Exposed only in testing mode so automated tests without SMTP can verify OTP flows
         "_test_otp": raw_otp if current_app.config.get("TESTING") else None,
-    }, None
+    }, None, 200
 
 
 def verify_otp_code(email: str, purpose: str, otp_code: str):
@@ -122,7 +129,7 @@ def register_user(full_name: str, email: str, phone: str, password: str):
     normalized_email = email.strip().lower()
     existing = User.query.filter_by(email=normalized_email).first()
     if existing:
-        return None, "An account with this email already exists."
+        return None, "An account with this email already exists.", 409
 
     user = User(
         full_name=full_name.strip(),
@@ -148,10 +155,14 @@ def register_user(full_name: str, email: str, phone: str, password: str):
         delivery_status="sent",
     )
     db.session.add(welcome_notif)
-    db.session.commit()
+    db.session.flush()
 
-    otp_meta, otp_err = create_and_send_otp(user, normalized_email, "registration")
-    return {"user": user, "otp_meta": otp_meta, "otp_err": otp_err}, None
+    otp_meta, otp_err, otp_status = create_and_send_otp(user, normalized_email, "registration")
+    if otp_err:
+        db.session.rollback()
+        return None, otp_err, otp_status
+
+    return {"user": user, "otp_meta": otp_meta}, None, 201
 
 
 def issue_tokens_for_user(user: User):

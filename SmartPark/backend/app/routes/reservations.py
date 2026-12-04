@@ -20,7 +20,10 @@ def create_reservation():
         return error_response(err, status_code=status_code)
     return success_response(
         "Reservation confirmed successfully.",
-        data={"reservation": reservation.to_dict(include_history=True)},
+        data={
+            "reservation": reservation.to_dict(include_history=True, include_aadhaar=False),
+            "email_delivery": getattr(reservation, "_email_delivery", None),
+        },
         status_code=status_code,
     )
 
@@ -63,10 +66,13 @@ def list_reservations():
     pagination = query.order_by(Reservation.created_at.desc()).paginate(
         page=page, per_page=per_page, error_out=False
     )
+    is_authorized = user.role in ("admin", "operator")
     return success_response(
         "Reservations retrieved successfully.",
         data={
-            "reservations": [r.to_dict() for r in pagination.items],
+            "reservations": [
+                r.to_dict(include_aadhaar=is_authorized) for r in pagination.items
+            ],
             "total": pagination.total,
             "page": page,
             "per_page": per_page,
@@ -91,9 +97,15 @@ def reservation_history():
         )
 
     items = query.order_by(Reservation.created_at.desc()).limit(100).all()
+    is_authorized = user.role in ("admin", "operator")
     return success_response(
         "Reservation history retrieved.",
-        data={"reservations": [r.to_dict(include_history=True) for r in items]},
+        data={
+            "reservations": [
+                r.to_dict(include_history=True, include_aadhaar=is_authorized)
+                for r in items
+            ]
+        },
     )
 
 
@@ -110,9 +122,10 @@ def get_reservation(reservation_id):
     if user.role == "operator" and not operator_has_area_access(user, res.parking_area_id):
         return error_response("Access forbidden.", status_code=403)
 
+    is_authorized = user.role in ("admin", "operator")
     return success_response(
         "Reservation details retrieved.",
-        data={"reservation": res.to_dict(include_history=True)},
+        data={"reservation": res.to_dict(include_history=True, include_aadhaar=is_authorized)},
     )
 
 
@@ -135,9 +148,15 @@ def cancel_reservation(reservation_id):
     )
     if err:
         return error_response(err, status_code=status_code)
+    is_authorized = user.role in ("admin", "operator")
     return success_response(
         "Reservation cancelled successfully.",
-        data={"reservation": updated.to_dict(include_history=True)},
+        data={
+            "reservation": updated.to_dict(
+                include_history=True, include_aadhaar=is_authorized
+            ),
+            "email_delivery": getattr(updated, "_email_delivery", None),
+        },
     )
 
 
@@ -170,7 +189,9 @@ def check_in_reservation(reservation_id):
         )
     )
     db.session.commit()
-    return success_response("Driver checked in.", data={"reservation": res.to_dict()})
+    return success_response(
+        "Driver checked in.", data={"reservation": res.to_dict(include_aadhaar=True)}
+    )
 
 
 @reservations_bp.post("/<int:reservation_id>/complete")
@@ -202,4 +223,7 @@ def complete_reservation(reservation_id):
         )
     )
     db.session.commit()
-    return success_response("Reservation marked completed.", data={"reservation": res.to_dict()})
+    return success_response(
+        "Reservation marked completed.",
+        data={"reservation": res.to_dict(include_aadhaar=True)},
+    )

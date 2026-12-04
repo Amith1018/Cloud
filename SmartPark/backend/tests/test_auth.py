@@ -155,3 +155,87 @@ def test_welcome_email_template_format():
     assert "Hello Priya! 👋" in html
     assert "Park Smart. Save Time. Drive Happy! 💙" in html
     assert "Team SmartPark" in html
+
+
+def test_direct_smtp_delivery_and_failure_retry(client, app, monkeypatch):
+    import smtplib
+
+    app.config["SMTP_SKIP_IN_TESTS"] = False
+    app.config["SMTP_USERNAME"] = "sender@gmail.com"
+    app.config["SMTP_PASSWORD"] = "abcd efgh ijkl mnop"
+    app.config["MAIL_DEFAULT_SENDER"] = "sender@gmail.com"
+
+    try:
+        # 1. Simulate SMTP auth failure on registration -> returns 502 and leaves no active OTP/user
+        class FailSMTP:
+            def __init__(self, host, port, timeout=10):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def starttls(self):
+                pass
+
+            def login(self, user, pw):
+                raise smtplib.SMTPAuthenticationError(535, b"Bad credentials")
+
+        monkeypatch.setattr(smtplib, "SMTP", FailSMTP)
+        fail_reg = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "SMTP Test",
+                "email": "smtp@smartpark.test",
+                "password": "Strong@Password1",
+                "confirm_password": "Strong@Password1",
+                "accepted_terms": True,
+            },
+        )
+        assert fail_reg.status_code == 502
+        with app.app_context():
+            assert OTPVerification.query.filter_by(email="smtp@smartpark.test").count() == 0
+            assert User.query.filter_by(email="smtp@smartpark.test").count() == 0
+
+        # 2. Simulate working Gmail SMTP -> registration succeeds immediately without cooldown lock
+        sent_messages = []
+
+        class OkSMTP:
+            def __init__(self, host, port, timeout=10):
+                self.host = host
+                self.port = port
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def starttls(self):
+                pass
+
+            def login(self, user, pw):
+                assert pw == "abcdefghijklmnop"
+
+            def sendmail(self, sender, recipients, msg):
+                sent_messages.append((sender, recipients, msg))
+
+        monkeypatch.setattr(smtplib, "SMTP", OkSMTP)
+        ok_reg = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "SMTP Test",
+                "email": "smtp@smartpark.test",
+                "password": "Strong@Password1",
+                "confirm_password": "Strong@Password1",
+                "accepted_terms": True,
+            },
+        )
+        assert ok_reg.status_code == 201
+        assert len(sent_messages) == 1
+    finally:
+        app.config["SMTP_SKIP_IN_TESTS"] = True
+        app.config["SMTP_USERNAME"] = ""
+        app.config["SMTP_PASSWORD"] = ""

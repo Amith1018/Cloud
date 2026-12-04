@@ -70,15 +70,12 @@ class BaseConfig:
     SENSOR_OFFLINE_THRESHOLD_SECONDS = int(os.getenv("SENSOR_OFFLINE_THRESHOLD_SECONDS", "120"))
     PARKING_POLL_INTERVAL = int(os.getenv("PARKING_POLL_INTERVAL", "5000"))
 
-    # Reservations
+    # Reservations & Sensitive Data Encryption
     RESERVATION_EXPIRY_MINUTES = int(os.getenv("RESERVATION_EXPIRY_MINUTES", "15"))
+    AADHAAR_ENCRYPTION_KEY = os.getenv("AADHAAR_ENCRYPTION_KEY", "")
 
-    # AWS / Lambda
+    # AWS Region metadata
     AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-1")
-    USE_LAMBDA_NOTIFICATIONS = _parse_bool(os.getenv("USE_LAMBDA_NOTIFICATIONS", "false"), False)
-    LAMBDA_OTP_FUNCTION = os.getenv("LAMBDA_OTP_FUNCTION", "smartpark-otp-notifier")
-    LAMBDA_EMAIL_FUNCTION = os.getenv("LAMBDA_EMAIL_FUNCTION", "smartpark-email-notifier")
-    LAMBDA_EVENT_FUNCTION = os.getenv("LAMBDA_EVENT_FUNCTION", "smartpark-event-notifier")
 
 
 class DevelopmentConfig(BaseConfig):
@@ -101,6 +98,7 @@ class TestingConfig(BaseConfig):
     SMTP_USERNAME = ""
     SMTP_PASSWORD = ""
     MAIL_DEFAULT_SENDER = ""
+    SMTP_SKIP_IN_TESTS = True
     OTP_RESEND_COOLDOWN_SECONDS = 2
     OTP_MAX_ATTEMPTS = 3
 

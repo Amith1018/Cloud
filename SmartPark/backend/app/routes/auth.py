@@ -48,9 +48,9 @@ def register():
     if errors:
         return error_response("Validation failed.", errors=errors, status_code=400)
 
-    result, err = auth_service.register_user(full_name, email, phone, password)
+    result, err, err_status = auth_service.register_user(full_name, email, phone, password)
     if err:
-        return error_response(err, status_code=409)
+        return error_response(err, status_code=err_status)
 
     user = result["user"]
     otp_meta = result.get("otp_meta") or {}
@@ -94,7 +94,6 @@ def verify_email():
         recipient=user.email,
         template_name="welcome",
         context={"full_name": user.full_name},
-        lambda_category="email",
     )
     tokens = auth_service.issue_tokens_for_user(user)
     return success_response(
@@ -125,9 +124,9 @@ def resend_otp():
     if purpose == "registration" and user.is_verified:
         return error_response("Account is already verified. Please log in.", status_code=400)
 
-    otp_meta, err = auth_service.create_and_send_otp(user, email, purpose)
+    otp_meta, err, err_status = auth_service.create_and_send_otp(user, email, purpose)
     if err:
-        return error_response(err, status_code=429)
+        return error_response(err, status_code=err_status)
 
     resp_data = {"expires_in_minutes": otp_meta.get("expires_in_minutes", 5)}
     if otp_meta.get("_test_otp"):
@@ -172,7 +171,6 @@ def login():
             recipient=user.email,
             template_name="welcome",
             context={"full_name": user.full_name},
-            lambda_category="email",
         )
 
     tokens = auth_service.issue_tokens_for_user(user)
@@ -219,9 +217,9 @@ def forgot_password():
     user = User.query.filter_by(email=email, deleted_at=None).first()
     resp_data = {}
     if user and user.is_active:
-        otp_meta, err = auth_service.create_and_send_otp(user, email, "password_reset")
+        otp_meta, err, err_status = auth_service.create_and_send_otp(user, email, "password_reset")
         if err:
-            return error_response(err, status_code=429)
+            return error_response(err, status_code=err_status)
         if otp_meta and otp_meta.get("_test_otp"):
             resp_data["_test_otp"] = otp_meta["_test_otp"]
 

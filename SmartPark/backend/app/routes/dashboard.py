@@ -57,7 +57,7 @@ def admin_dashboard():
         data={
             "stats": stats,
             "recent_events": [e.to_dict() for e in recent_events],
-            "recent_reservations": [r.to_dict() for r in recent_reservations],
+            "recent_reservations": [r.to_dict(include_aadhaar=True) for r in recent_reservations],
         },
     )
 
@@ -157,7 +157,7 @@ def operator_dashboard():
             "stats": stats,
             "areas": [a.to_dict(include_slots=True) for a in areas],
             "sensors": [s.to_dict() for s in sensors],
-            "active_reservations": [r.to_dict() for r in reservations],
+            "active_reservations": [r.to_dict(include_aadhaar=True) for r in reservations],
         },
     )
 

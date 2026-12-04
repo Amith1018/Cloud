@@ -44,24 +44,65 @@ def test_parking_area_and_slot_crud(client, seed_users_and_parking):
 def test_reservation_lifecycle_and_double_booking_prevention(client, seed_users_and_parking):
     drv1_token = login_token(client, "driver@test.local", "Driver@1234!")
     drv2_token = login_token(client, "driver2@test.local", "Driver@1234!")
+    admin_token = login_token(client, "admin@test.local", "Admin@1234!")
+    op_token = login_token(client, "operator@test.local", "Operator@1234!")
     slot1_id = seed_users_and_parking["slot1_id"]
     slot2_id = seed_users_and_parking["slot2_id"]
 
     start = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
 
-    # Book slot 1
+    # Invalid / missing Aadhaar rejected
+    for bad_aadhaar in [None, "", "12345", "1234567890123", "12345678901A", "1234-5678-9012"]:
+        payload = {
+            "slot_id": slot1_id,
+            "vehicle_number": "SGP1234A",
+            "start_time": start,
+            "duration_hours": 2,
+        }
+        if bad_aadhaar is not None:
+            payload["aadhaar_number"] = bad_aadhaar
+        bad_res = client.post(
+            "/api/reservations",
+            headers={"Authorization": f"Bearer {drv1_token}"},
+            json=payload,
+        )
+        assert bad_res.status_code == 400
+
+    # Book slot 1 with valid 12-digit Aadhaar
     res1 = client.post(
         "/api/reservations",
         headers={"Authorization": f"Bearer {drv1_token}"},
         json={
             "slot_id": slot1_id,
             "vehicle_number": "SGP1234A",
+            "aadhaar_number": "123456789012",
             "start_time": start,
             "duration_hours": 2,
         },
     )
     assert res1.status_code == 201
-    res_id = res1.get_json()["data"]["reservation"]["id"]
+    res1_data = res1.get_json()["data"]["reservation"]
+    res_id = res1_data["id"]
+    assert "123456789012" not in str(res1.get_json())
+    assert "aadhaar_masked" not in res1_data
+
+    # Admin and assigned Operator see masked Aadhaar only (XXXX-XXXX-9012)
+    admin_list = client.get("/api/reservations", headers={"Authorization": f"Bearer {admin_token}"})
+    assert admin_list.status_code == 200
+    admin_res = admin_list.get_json()["data"]["reservations"][0]
+    assert admin_res["aadhaar_masked"] == "XXXX-XXXX-9012"
+    assert "123456789012" not in str(admin_list.get_json())
+
+    op_dash = client.get("/api/dashboard/operator", headers={"Authorization": f"Bearer {op_token}"})
+    assert op_dash.status_code == 200
+    op_res = op_dash.get_json()["data"]["active_reservations"][0]
+    assert op_res["aadhaar_masked"] == "XXXX-XXXX-9012"
+    assert "123456789012" not in str(op_dash.get_json())
+
+    # Driver dashboard does NOT expose Aadhaar
+    drv_dash = client.get("/api/dashboard/driver", headers={"Authorization": f"Bearer {drv1_token}"})
+    assert drv_dash.status_code == 200
+    assert "aadhaar_masked" not in drv_dash.get_json()["data"]["upcoming_bookings"][0]
 
     # Double booking same slot blocked
     res_dup = client.post(
@@ -70,6 +111,7 @@ def test_reservation_lifecycle_and_double_booking_prevention(client, seed_users_
         json={
             "slot_id": slot1_id,
             "vehicle_number": "SGP9999B",
+            "aadhaar_number": "987654321098",
             "start_time": start,
             "duration_hours": 1,
         },
@@ -83,6 +125,7 @@ def test_reservation_lifecycle_and_double_booking_prevention(client, seed_users_
         json={
             "slot_id": slot2_id,
             "vehicle_number": "SGP1234A",
+            "aadhaar_number": "123456789012",
             "start_time": start,
             "duration_hours": 1,
         },
@@ -113,6 +156,7 @@ def test_reservation_lifecycle_and_double_booking_prevention(client, seed_users_
         json={
             "slot_id": slot1_id,
             "vehicle_number": "SGP9999B",
+            "aadhaar_number": "987654321098",
             "start_time": start,
             "duration_hours": 1,
         },
