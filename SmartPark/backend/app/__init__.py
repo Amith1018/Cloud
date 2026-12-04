@@ -22,6 +22,7 @@ def create_app(config_name=None):
     app.config.from_object(cfg)
     if env_name != "testing":
         app.config["SQLALCHEMY_DATABASE_URI"] = build_database_uri()
+        app.config["AADHAAR_ENCRYPTION_KEY"] = os.getenv("AADHAAR_ENCRYPTION_KEY", "")
         smtp_user = os.getenv("SMTP_USERNAME") or os.getenv("MAIL_USERNAME", "")
         smtp_pass = os.getenv("SMTP_PASSWORD") or os.getenv("MAIL_PASSWORD", "")
         app.config["SMTP_HOST"] = os.getenv("SMTP_HOST", app.config["SMTP_HOST"])
@@ -29,6 +30,13 @@ def create_app(config_name=None):
         app.config["SMTP_USERNAME"] = smtp_user
         app.config["SMTP_PASSWORD"] = smtp_pass
         app.config["MAIL_DEFAULT_SENDER"] = os.getenv("MAIL_DEFAULT_SENDER", "") or smtp_user
+
+    if env_name == "production":
+        from app.utils.validators import validate_fernet_key
+
+        ok_key, key_err = validate_fernet_key(app.config.get("AADHAAR_ENCRYPTION_KEY", ""))
+        if not ok_key:
+            raise RuntimeError(f"Invalid production configuration: {key_err}")
 
     # Initialize extensions
     db.init_app(app)

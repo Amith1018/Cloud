@@ -1,5 +1,3 @@
-import base64
-import hashlib
 import re
 from datetime import datetime, timezone
 from cryptography.fernet import Fernet
@@ -25,18 +23,25 @@ def mask_aadhaar_number(aadhaar: str) -> str:
     return f"XXXX-XXXX-{cleaned[-4:]}"
 
 
-def _derive_fernet_key(secret: str) -> bytes:
-    raw = (secret or "smartpark-fallback-encryption-key").strip()
+def get_fernet_cipher(encryption_key: str) -> Fernet:
+    if not encryption_key or not isinstance(encryption_key, str) or not encryption_key.strip():
+        raise ValueError("AADHAAR_ENCRYPTION_KEY is missing.")
     try:
-        Fernet(raw.encode("utf-8"))
-        return raw.encode("utf-8")
-    except Exception:
-        digest = hashlib.sha256(raw.encode("utf-8")).digest()
-        return base64.urlsafe_b64encode(digest)
+        return Fernet(encryption_key.strip().encode("utf-8"))
+    except (ValueError, TypeError) as exc:
+        raise ValueError("AADHAAR_ENCRYPTION_KEY is not a valid Fernet key.") from exc
 
 
-def encrypt_aadhaar_number(aadhaar: str, secret: str) -> str:
-    fernet = Fernet(_derive_fernet_key(secret))
+def validate_fernet_key(encryption_key: str):
+    try:
+        get_fernet_cipher(encryption_key)
+        return True, None
+    except ValueError as exc:
+        return False, str(exc)
+
+
+def encrypt_aadhaar_number(aadhaar: str, encryption_key: str) -> str:
+    fernet = get_fernet_cipher(encryption_key)
     return fernet.encrypt(str(aadhaar).strip().encode("utf-8")).decode("utf-8")
 
 

@@ -162,3 +162,88 @@ def test_reservation_lifecycle_and_double_booking_prevention(client, seed_users_
         },
     )
     assert rebook.status_code == 201
+
+
+def test_aadhaar_encryption_key_enforcement(client, app, seed_users_and_parking, monkeypatch):
+    import pytest
+    from cryptography.fernet import Fernet
+    from app import create_app
+    from app.models.reservation import Reservation
+
+    drv_token = login_token(client, "driver@test.local", "Driver@1234!")
+    slot1_id = seed_users_and_parking["slot1_id"]
+    start = (datetime.now(timezone.utc) + timedelta(minutes=20)).isoformat()
+    original_key = app.config["AADHAAR_ENCRYPTION_KEY"]
+
+    try:
+        # 1. Missing encryption key -> fails safely (503), never uses SECRET_KEY
+        app.config["AADHAAR_ENCRYPTION_KEY"] = ""
+        res_missing = client.post(
+            "/api/reservations",
+            headers={"Authorization": f"Bearer {drv_token}"},
+            json={
+                "slot_id": slot1_id,
+                "vehicle_number": "SGP1111A",
+                "aadhaar_number": "123456789012",
+                "start_time": start,
+                "duration_hours": 1,
+            },
+        )
+        assert res_missing.status_code == 503
+        with app.app_context():
+            assert Reservation.query.count() == 0
+
+        # 2. Invalid encryption key -> fails safely (503)
+        app.config["AADHAAR_ENCRYPTION_KEY"] = "not-a-valid-fernet-key"
+        res_invalid = client.post(
+            "/api/reservations",
+            headers={"Authorization": f"Bearer {drv_token}"},
+            json={
+                "slot_id": slot1_id,
+                "vehicle_number": "SGP1111A",
+                "aadhaar_number": "123456789012",
+                "start_time": start,
+                "duration_hours": 1,
+            },
+        )
+        assert res_invalid.status_code == 503
+        with app.app_context():
+            assert Reservation.query.count() == 0
+
+        # 3. Valid dedicated Fernet key -> encrypts cleanly and decrypts only with that key
+        valid_key = Fernet.generate_key().decode("utf-8")
+        app.config["AADHAAR_ENCRYPTION_KEY"] = valid_key
+        res_ok = client.post(
+            "/api/reservations",
+            headers={"Authorization": f"Bearer {drv_token}"},
+            json={
+                "slot_id": slot1_id,
+                "vehicle_number": "SGP1111A",
+                "aadhaar_number": "123456789012",
+                "start_time": start,
+                "duration_hours": 1,
+            },
+        )
+        assert res_ok.status_code == 201
+        with app.app_context():
+            stored = Reservation.query.first()
+            assert stored is not None
+            assert stored.aadhaar_encrypted != "123456789012"
+            assert stored.aadhaar_masked == "XXXX-XXXX-9012"
+            assert (
+                Fernet(valid_key.encode("utf-8"))
+                .decrypt(stored.aadhaar_encrypted.encode("utf-8"))
+                .decode("utf-8")
+                == "123456789012"
+            )
+    finally:
+        app.config["AADHAAR_ENCRYPTION_KEY"] = original_key
+
+    # 4. Production startup rejects missing or invalid AADHAAR_ENCRYPTION_KEY
+    monkeypatch.setenv("AADHAAR_ENCRYPTION_KEY", "")
+    with pytest.raises(RuntimeError):
+        create_app("production")
+
+    monkeypatch.setenv("AADHAAR_ENCRYPTION_KEY", "bad-key")
+    with pytest.raises(RuntimeError):
+        create_app("production")

@@ -47,7 +47,7 @@ Security Groups:
 
 ## 5. Direct Gmail SMTP & CloudWatch Monitoring
 
-- Both Ubuntu EC2 instances behind the ALB must run the identical Flask codebase and share the same `/opt/smartpark/backend/.env` configuration for RDS MySQL, `AADHAAR_ENCRYPTION_KEY`, `SECRET_KEY`, `JWT_SECRET_KEY`, and Gmail SMTP (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `MAIL_USE_TLS=true`, `SMTP_USERNAME`, `SMTP_PASSWORD`).
+- Both Ubuntu EC2 instances behind the ALB must run the identical Flask codebase and share the exact same `/opt/smartpark/backend/.env` configuration (never committed to GitHub) for RDS MySQL, `AADHAAR_ENCRYPTION_KEY` (generated via `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), `SECRET_KEY`, `JWT_SECRET_KEY`, and Gmail SMTP (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `MAIL_USE_TLS=true`, `SMTP_USERNAME`, `SMTP_PASSWORD`).
 - Ensure the EC2 instances have outbound TCP `587` access to `smtp.gmail.com` for direct SMTP delivery.
 - Configure CloudWatch Alarms for:
   - ALB `HTTPCode_Target_5XX_Count` and `UnHealthyHostCount`

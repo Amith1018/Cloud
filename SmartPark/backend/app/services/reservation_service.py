@@ -71,11 +71,18 @@ def create_reservation(user, payload: dict):
     if not ok_aadhaar:
         return None, aadhaar_err, 400
     aadhaar_clean = str(aadhaar_raw).strip()
-    enc_secret = (
-        current_app.config.get("AADHAAR_ENCRYPTION_KEY")
-        or current_app.config.get("SECRET_KEY")
-    )
-    aadhaar_encrypted = encrypt_aadhaar_number(aadhaar_clean, enc_secret)
+    enc_key = current_app.config.get("AADHAAR_ENCRYPTION_KEY", "")
+    try:
+        aadhaar_encrypted = encrypt_aadhaar_number(aadhaar_clean, enc_key)
+    except ValueError:
+        current_app.logger.error(
+            "Reservation rejected: AADHAAR_ENCRYPTION_KEY is missing or invalid."
+        )
+        return (
+            None,
+            "Aadhaar encryption is not configured properly. Please contact administrator.",
+            503,
+        )
     aadhaar_masked = mask_aadhaar_number(aadhaar_clean)
 
     try:

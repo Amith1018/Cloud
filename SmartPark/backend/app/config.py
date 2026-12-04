@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from datetime import timedelta
 from urllib.parse import quote_plus
+from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
@@ -99,6 +100,9 @@ class TestingConfig(BaseConfig):
     SMTP_PASSWORD = ""
     MAIL_DEFAULT_SENDER = ""
     SMTP_SKIP_IN_TESTS = True
+    AADHAAR_ENCRYPTION_KEY = (
+        os.getenv("TEST_AADHAAR_ENCRYPTION_KEY") or Fernet.generate_key().decode("utf-8")
+    )
     OTP_RESEND_COOLDOWN_SECONDS = 2
     OTP_MAX_ATTEMPTS = 3
 
