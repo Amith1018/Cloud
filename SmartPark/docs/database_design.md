@@ -19,7 +19,7 @@
 7. `parking_slots` — Individual bays (`available`, `occupied`, `reserved`, `maintenance`) with floor, zone, and slot type.
 8. `sensors` — Registered IoT sensors linked 1:1 to a slot, storing hashed API key, last heartbeat, and error/duplicate counters.
 9. `sensor_events` — Immutable event log with unique constraint on `event_id` for duplicate detection and processing status (`processed`, `duplicate`, `stale`, `rejected`).
-10. `reservations` — Bookings with overlap checking, transactional slot lock, and lifecycle timestamps.
+10. `reservations` — Bookings with overlap checking, transactional slot lock, encrypted Aadhaar (`aadhaar_encrypted`), masked Aadhaar (`aadhaar_masked`, e.g., `XXXX-XXXX-1234` for authorized Admin/Operator views only), and lifecycle timestamps.
 11. `reservation_status_history` — Full audit trail of reservation state transitions.
 12. `notifications` — In-app and email notification records with delivery status.
 13. `audit_logs` — Administrative and security audit trail.

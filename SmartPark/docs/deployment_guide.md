@@ -45,12 +45,11 @@ Security Groups:
 
 > **S3 Static Website Limitation:** Without Amazon CloudFront, standard S3 static website hosting serves traffic over **HTTP** (not HTTPS). Keep API and sensor ingestion endpoints on the ALB over HTTPS.
 
-## 5. AWS Lambda & CloudWatch
+## 5. Direct Gmail SMTP & CloudWatch Monitoring
 
-- Package each folder under `lambda/` (`otp`, `email_notification`, `event_notification`) and deploy outside the VPC so Lambda can reach `smtp.gmail.com:587`.
-- Grant EC2 IAM instance role least-privilege `lambda:InvokeFunction` permission for those three functions only if `USE_LAMBDA_NOTIFICATIONS=true`.
+- Both Ubuntu EC2 instances behind the ALB must run the identical Flask codebase and share the same `/opt/smartpark/backend/.env` configuration for RDS MySQL, `AADHAAR_ENCRYPTION_KEY`, `SECRET_KEY`, `JWT_SECRET_KEY`, and Gmail SMTP (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `MAIL_USE_TLS=true`, `SMTP_USERNAME`, `SMTP_PASSWORD`).
+- Ensure the EC2 instances have outbound TCP `587` access to `smtp.gmail.com` for direct SMTP delivery.
 - Configure CloudWatch Alarms for:
   - ALB `HTTPCode_Target_5XX_Count` and `UnHealthyHostCount`
   - EC2 `CPUUtilization`
   - RDS `DatabaseConnections`, `FreeStorageSpace`, and `CPUUtilization`
-  - Lambda `Errors`

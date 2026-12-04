@@ -336,8 +336,8 @@ export default function HomePage() {
               },
               {
                 icon: Mail,
-                title: "SMTP OTP & Alerts",
-                desc: "6-digit hashed OTPs with 5-minute expiry, cooldowns, and AWS Lambda notification handlers.",
+                title: "Direct Gmail SMTP OTP & Alerts",
+                desc: "6-digit hashed OTPs with 5-minute expiry, cooldowns, and TLS SMTP alerts sent directly from EC2.",
               },
               {
                 icon: Cloud,
@@ -378,7 +378,7 @@ export default function HomePage() {
             <p className="mt-4 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
               SmartPark is engineered with React, Flask, and Amazon RDS MySQL, adhering to strict
               AWS architectural boundaries—using VPC isolation, Application Load Balancer, EC2 Auto
-              Scaling, S3 static hosting, AWS Lambda, and CloudWatch monitoring without unapproved
+              Scaling, S3 static hosting, direct Gmail SMTP from EC2, and CloudWatch monitoring without unapproved
               managed streaming dependencies.
             </p>
             <div className="mt-6 grid grid-cols-2 gap-4 rounded-2xl bg-slate-50 p-5 dark:bg-slate-800/60">

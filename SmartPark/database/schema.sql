@@ -194,6 +194,8 @@ CREATE TABLE IF NOT EXISTS reservations (
     parking_area_id INT NOT NULL,
     slot_id INT NOT NULL,
     vehicle_number VARCHAR(40) NOT NULL,
+    aadhaar_encrypted TEXT NULL,
+    aadhaar_masked VARCHAR(20) NULL,
     start_time DATETIME NOT NULL,
     end_time DATETIME NOT NULL,
     duration_hours DECIMAL(6, 2) NOT NULL,

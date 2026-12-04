@@ -185,6 +185,7 @@ export default function OperatorDashboardPage() {
                       <th className="py-2.5 pr-4">Driver</th>
                       <th className="py-2.5 pr-4">Slot</th>
                       <th className="py-2.5 pr-4">Vehicle</th>
+                      <th className="py-2.5 pr-4">Aadhaar (Masked)</th>
                       <th className="py-2.5 pr-4">Window</th>
                       <th className="py-2.5 pr-4">Status</th>
                       <th className="py-2.5 text-right">Gate Action</th>
@@ -197,6 +198,9 @@ export default function OperatorDashboardPage() {
                         <td className="py-3 pr-4">{r.user_name}</td>
                         <td className="py-3 pr-4">{r.slot_code}</td>
                         <td className="py-3 pr-4 font-mono text-xs">{r.vehicle_number}</td>
+                        <td className="py-3 pr-4 font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {r.aadhaar_masked || "—"}
+                        </td>
                         <td className="py-3 pr-4 text-xs text-slate-500">
                           {formatDateTime(r.start_time)}
                         </td>

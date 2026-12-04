@@ -14,7 +14,7 @@ In dense urban centers, drivers spend excessive time and fuel circling for parki
 - **Visual parking bay maps** (Green = Available, Red = Occupied, Yellow = Reserved, Grey = Out of Service)
 - **Conflict-free online reservations** with transactional database checks and status audit trails
 - **Role-based portals** for Drivers, Operators (area-scoped), and Administrators
-- **SMTP Email OTP verification & notifications** with optional AWS Lambda dispatch
+- **Direct Gmail SMTP Email OTP verification & notifications** (`smtp.gmail.com:587`, TLS) sent directly from Flask on EC2
 - **Occupancy analytics & CSV exports** using Recharts and real database telemetry
 - **Two-region manual Disaster Recovery** (`ap-southeast-1` primary, `ap-south-1` secondary)
 
@@ -25,10 +25,10 @@ In dense urban centers, drivers spend excessive time and fuel circling for parki
 - **Frontend**: React 18, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide React
 - **Backend**: Python 3, Flask, Flask-SQLAlchemy, Flask-Migrate, Flask-JWT-Extended, Flask-CORS, PyMySQL, Gunicorn
 - **Database**: Amazon RDS MySQL 8.0 (`database/schema.sql`)
-- **AWS Services (Approved Footprint Only)**: VPC (Public/Private Subnets), Application Load Balancer (ALB), EC2 & EC2 Auto Scaling, RDS MySQL, S3, AWS Lambda, CloudWatch, IAM, Security Groups
-- **Deployment & CI/CD**: Ubuntu EC2, Nginx, Gunicorn, systemd, Bash scripts, GitHub Actions
+- **AWS Services (Approved Footprint Only)**: VPC (Public/Private Subnets), Application Load Balancer (ALB), EC2 & EC2 Auto Scaling, RDS MySQL, S3, CloudWatch, IAM, Security Groups
+- **Deployment & CI/CD**: Ubuntu EC2 (2 instances behind ALB), Nginx, Gunicorn, systemd, Bash scripts, GitHub Actions
 
-> **Excluded AWS Services**: Route 53, CloudFront, API Gateway, NAT Gateway, Amazon SQS, Amazon Kinesis, and Amazon SNS are deliberately **not** used.
+> **Excluded AWS Services**: Route 53, CloudFront, API Gateway, NAT Gateway, AWS Lambda, Amazon SQS, Amazon Kinesis, and Amazon SNS are deliberately **not** used.
 
 ---
 
@@ -42,11 +42,11 @@ In dense urban centers, drivers spend excessive time and fuel circling for parki
 |                                                         |         |
 |  [Sensor Simulator / IoT] -- HTTPS --> [ALB (Public)] <-+         |
 |                                             |                     |
-|                                  [EC2 Auto Scaling (Private)]     |
+|                                  [2x Ubuntu EC2 behind ALB]       |
 |                                    Nginx -> Gunicorn -> Flask     |
 |                                        |               |          |
-|                         [RDS MySQL (Private DB)]   [AWS Lambda]   |
-|                                                     (SMTP :587)   |
+|                         [RDS MySQL (Private DB)]  [Gmail SMTP]    |
+|                                                   (587 / TLS)     |
 +-------------------------------------------------------------------+
 ```
 
@@ -97,10 +97,6 @@ SmartPark/
 │   ├── run.py
 │   ├── seed.py
 │   └── .env.example
-├── lambda/
-│   ├── otp/handler.py
-│   ├── email_notification/handler.py
-│   └── event_notification/handler.py
 ├── database/
 │   └── schema.sql
 ├── deployment/

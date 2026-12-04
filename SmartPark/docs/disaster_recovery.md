@@ -5,15 +5,14 @@
 - **Primary Region**: Singapore (`ap-southeast-1`)
   - Active S3 static website bucket
   - Active Application Load Balancer (ALB)
-  - Active EC2 Auto Scaling Group
+  - Active EC2 Instances (2x Ubuntu behind ALB)
   - Primary Amazon RDS MySQL instance
-  - AWS Lambda notification functions & CloudWatch Alarms
+  - Direct Gmail SMTP from EC2 & CloudWatch Alarms
 
 - **Secondary DR Region**: Asia Pacific (Mumbai) (`ap-south-1`)
   - S3 frontend backup bucket (synced build assets)
   - Standby EC2 backend deployment (pre-baked AMI, stopped until failover)
   - RDS cross-region snapshot recovery target
-  - Lambda deployment packages ready with `ap-south-1` configuration
 
 ## Failover Policy
 

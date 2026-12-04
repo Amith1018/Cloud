@@ -96,6 +96,7 @@ export default function AdminReservationsPage() {
                   <th className="py-3 pr-4">Driver</th>
                   <th className="py-3 pr-4">Location / Slot</th>
                   <th className="py-3 pr-4">Vehicle</th>
+                  <th className="py-3 pr-4">Aadhaar (Masked)</th>
                   <th className="py-3 pr-4">Start Time</th>
                   <th className="py-3 pr-4">Est. Fee</th>
                   <th className="py-3 pr-4">Status</th>
@@ -115,6 +116,9 @@ export default function AdminReservationsPage() {
                       <div className="text-xs text-slate-500">{r.slot_code}</div>
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs">{r.vehicle_number}</td>
+                    <td className="py-3 pr-4 font-mono text-xs text-slate-600 dark:text-slate-300">
+                      {r.aadhaar_masked || "—"}
+                    </td>
                     <td className="py-3 pr-4 text-xs text-slate-500">{formatDateTime(r.start_time)}</td>
                     <td className="py-3 pr-4">{formatCurrency(r.estimated_amount, r.currency)}</td>
                     <td className="py-3 pr-4">
