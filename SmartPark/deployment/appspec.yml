@@ -1,0 +1,28 @@
+# Optional AWS CodeDeploy Specification
+# Note: AWS CodeDeploy agent must be installed and IAM service role attached
+# on target EC2 instances if automated CodeDeploy revisions are used.
+# Standard EC2 deployment works directly via systemd and deployment/scripts/*.sh.
+
+version: 0.0
+os: linux
+files:
+  - source: /backend
+    destination: /opt/smartpark/backend
+  - source: /deployment/nginx.conf
+    destination: /etc/nginx/sites-available/smartpark
+  - source: /deployment/gunicorn.service
+    destination: /etc/systemd/system/gunicorn.service
+
+hooks:
+  ApplicationStop:
+    - location: deployment/scripts/stop_server.sh
+      timeout: 60
+      runas: root
+  AfterInstall:
+    - location: deployment/scripts/install_dependencies.sh
+      timeout: 300
+      runas: root
+  ApplicationStart:
+    - location: deployment/scripts/start_server.sh
+      timeout: 60
+      runas: root

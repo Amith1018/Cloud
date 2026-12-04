@@ -1,0 +1,10 @@
+{
+  "api_url": "http://localhost:5000/api/sensors/events",
+  "sensor_count": 10,
+  "interval_seconds": 3.0,
+  "max_cycles": 0,
+  "timeout_seconds": 5,
+  "sensors_manifest_path": "sensors_manifest.json",
+  "fallback_global_secret": "",
+  "states": ["available", "occupied"]
+}

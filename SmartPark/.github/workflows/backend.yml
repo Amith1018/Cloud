@@ -1,0 +1,51 @@
+name: SmartPark Backend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "deployment/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "deployment/**"
+
+jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run flake8 linting
+        working-directory: backend
+        run: flake8 app simulator seed.py run.py --max-line-length=115 --ignore=E501,W503
+
+      - name: Run pytest test suite
+        working-directory: backend
+        env:
+          FLASK_ENV: testing
+        run: pytest -v --cov=app
+
+      - name: Validate deployment shell scripts syntax
+        run: |
+          bash -n deployment/scripts/install_dependencies.sh
+          bash -n deployment/scripts/start_server.sh
+          bash -n deployment/scripts/stop_server.sh
